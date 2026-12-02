@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../lib/auth';
+import { trackItemEngagement } from '../../../lib/item-engagement';
 import { useStudentAccess } from '../../../lib/student-access';
 import { errorText, formatDate, supabase } from '../../../lib/supabase';
 import { orderStatusText, type Course, type Order } from '../../../lib/types';
@@ -41,6 +42,11 @@ function CourseDetail() {
   }, [profile, id]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
+
+  const viewedCourseId = course?.id === id ? id : '';
+  useEffect(() => {
+    if (viewedCourseId && profile?.role === 'student') void trackItemEngagement(viewedCourseId, 'course_view');
+  }, [viewedCourseId, profile?.role]);
 
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState('');

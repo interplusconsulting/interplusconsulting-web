@@ -8,6 +8,8 @@ import type { DashboardSection } from '../../../_portal/dashboard-sections';
 import { loadRevenue, loadWeeklyCounts, recentWeeks } from '../../../_portal/dashboard-periods';
 import DashboardExport from '../../../_portal/dashboard-export';
 import { loadRecentRecords, RecentRecords, recentRecordHeaders } from './recent-records';
+import ItemStatisticsTable, { itemStatisticsSheet, loadItemStatistics } from './item-statistics';
+import PurchaseHistory from './purchase-history';
 import { BreakdownChart, loadRecentPayments, RecentPayments, TrendChart, type RecentOrder } from './payment-charts';
 
 type Metric = { label: string; filter?: readonly [string, string | boolean] };
@@ -33,7 +35,9 @@ export default function Dashboard({ section }: { section: DashboardSection }) {
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
   const [recentResult, setRecentResult] = useState<{ filter: PaymentFilter; orders: RecentOrder[] | null }>();
   const [recentRecords, setRecentRecords] = useState<Awaited<ReturnType<typeof loadRecentRecords>>>();
+  const [statistics, setStatistics] = useState<Awaited<ReturnType<typeof loadItemStatistics>>>();
   const isPayments = section.slug === 'payments';
+  const statisticsKind = section.slug === 'courses' || section.slug === 'exams' ? section.slug : null;
   const extraMetrics = 'metrics' in section ? section.metrics : publishedMetrics;
 
   useEffect(() => {
@@ -78,13 +82,22 @@ export default function Dashboard({ section }: { section: DashboardSection }) {
   }, [extraMetrics, section.table, weeks]);
 
   useEffect(() => {
-    if (section.slug === 'payments') return;
+    if (section.slug === 'payments' || (statisticsKind && statistics?.rows !== null)) return;
     const controller = new AbortController();
     void loadRecentRecords(section, controller.signal).then(records => {
       if (!controller.signal.aborted) setRecentRecords(records);
     });
     return () => controller.abort();
-  }, [section]);
+  }, [section, statisticsKind, statistics]);
+
+  useEffect(() => {
+    if (!statisticsKind) return;
+    const controller = new AbortController();
+    void loadItemStatistics(statisticsKind, controller.signal).then(result => {
+      if (!controller.signal.aborted) setStatistics(result);
+    });
+    return () => controller.abort();
+  }, [statisticsKind]);
 
   const breakdown = extraMetrics.map(({ label }, index) => ({
     label, count: counts?.[index + 1], selected: isPayments && paymentFilters[index + 1]?.status === paymentFilter,
@@ -104,7 +117,9 @@ export default function Dashboard({ section }: { section: DashboardSection }) {
     <div className="ip-page-head">
       <h1>ภาพรวม{section.label}</h1>
       <div className="ip-row admin-dashboard-actions">
-        <DashboardExport name={`ภาพรวม${section.label}`} ready={Boolean(counts && weeklyCounts && (isPayments ? revenue !== undefined && recentOrders !== undefined : recentRecords !== undefined))} sheets={[
+        <DashboardExport name={`ภาพรวม${section.label}`} ready={Boolean(counts && weeklyCounts && (
+          isPayments ? revenue !== undefined && recentOrders !== undefined : statistics?.rows || recentRecords !== undefined
+        ))} sheets={[
           { name: 'สรุป', headers: ['รายการ', 'ยอดรวม', 'หน่วย'], rows: [
             ...(isPayments ? [['รายได้จากรายการที่อนุมัติแล้ว', revenue?.total, 'บาท']] : []),
             ['รายการทั้งหมด', counts?.[0], 'รายการ'],
@@ -112,10 +127,11 @@ export default function Dashboard({ section }: { section: DashboardSection }) {
           ] },
           { name: 'แนวโน้ม 28 วัน', headers: ['ช่วงวันที่', 'รายการใหม่', ...(isPayments ? ['รายได้ที่อนุมัติ (บาท)'] : [])],
             rows: trend.map(({ label, value }, index) => [label, value, ...(isPayments ? [revenue?.weekly[index]] : [])]) },
-          ...(recentRecords?.length ? [{ name: 'รายการล่าสุด', headers: recentRecordHeaders,
+          ...(recentRecords?.length && !statistics?.rows ? [{ name: 'รายการล่าสุด', headers: recentRecordHeaders,
             rows: recentRecords.map(({ name, detail, status, date }) => [name, detail, status, date]) }] : []),
           ...(recentOrders?.length ? [{ name: 'รายการชำระเงินล่าสุด', headers: ['รหัสรายการ', 'วันที่สร้าง', 'สถานะ', 'ยอดเงิน (บาท)'],
             rows: recentOrders.map(order => [order.id, formatDate(order.created_at), orderStatusText[order.status], Number(order.amount)]) }] : []),
+          ...(statisticsKind && statistics?.rows ? [itemStatisticsSheet(statisticsKind, statistics.rows)] : []),
         ]} />
         <Link href={section.href} className="ip-btn">
           {isPayments ? 'ไปหน้าตรวจสลิป' : `ไปหน้าจัดการ${section.label}`}
@@ -147,7 +163,10 @@ export default function Dashboard({ section }: { section: DashboardSection }) {
       <BreakdownChart title={isPayments ? 'สถานะการชำระเงิน' : 'สัดส่วนตามสถานะหรือประเภท'} metrics={breakdown}
         selectMetric={isPayments ? index => openPaymentFilter(paymentFilters[index + 1].status) : undefined} />
     </div>
-    {section.slug !== 'payments' && <RecentRecords section={section} records={recentRecords} />}
+    {statisticsKind && <ItemStatisticsTable kind={statisticsKind} data={statistics} />}
+    {statisticsKind && <PurchaseHistory kind={statisticsKind} />}
+    {section.slug !== 'payments' && (!statisticsKind || statistics?.rows === null) &&
+      <RecentRecords section={section} records={recentRecords} />}
     {isPayments && <>
       <div id="payment-results" tabIndex={-1} role="region" aria-label="ผลการกรองรายการชำระเงิน">
         <RecentPayments orders={recentOrders} showAll paginate filterLabel={paymentFilter === 'all' ? undefined : paymentFilters.find(item => item.status === paymentFilter)?.label}

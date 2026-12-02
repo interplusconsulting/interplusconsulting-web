@@ -16,6 +16,8 @@ export default function Announcements({ showList = true, showPopup = true }: { s
   const [popupIndex, setPopupIndex] = useState(0);
   const [preview, setPreview] = useState<{ index: number; image: number } | null>(null);
   const [expandedImage, setExpandedImage] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const closeExpanded = () => { setZoomed(false); setExpandedImage(false); };
   const activeAnnouncement = announcements[popupIndex];
   const previewAnnouncement = preview === null ? null : announcements[preview.index];
 
@@ -97,7 +99,7 @@ export default function Announcements({ showList = true, showPopup = true }: { s
     if (!popupOpen && preview === null) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (expandedImage) setExpandedImage(false);
+      if (expandedImage) { setZoomed(false); setExpandedImage(false); }
       else if (preview !== null) setPreview(null);
       else setPopupOpen(false);
     };
@@ -110,6 +112,7 @@ export default function Announcements({ showList = true, showPopup = true }: { s
   }, [popupOpen, preview, expandedImage]);
 
   const closePreview = () => {
+    setZoomed(false);
     setExpandedImage(false);
     setPreview(null);
   };
@@ -147,8 +150,13 @@ export default function Announcements({ showList = true, showPopup = true }: { s
           const isClone = renderIndex >= announcements.length;
           return <article className="announcement-card" id={isClone ? undefined : `announcement-${index}`} aria-hidden={isClone || undefined} key={`${announcement.id}-${renderIndex}`}>
             <button type="button" className="announcement-card-button" tabIndex={isClone ? -1 : undefined} onClick={() => setPreview({ index, image: 0 })} aria-label={`ดูรายละเอียดประกาศ ${announcement.title}`}>
-              <span className="announcement-image"><img src={announcement.image} alt="" /><span>ดูรายละเอียด ↗︎</span></span>
-              <span className="announcement-card-copy"><span className="eyebrow">{announcement.label}</span><strong>{announcement.title}</strong><span>{announcement.description}</span></span>
+              <span className="announcement-image"><img src={announcement.image} alt="" /></span>
+              <span className="announcement-card-copy">
+                <span className="eyebrow">{announcement.label}</span>
+                <strong>{announcement.title}</strong>
+                <span className="announcement-card-desc">{announcement.description}</span>
+                <span className="announcement-card-more">ดูรายละเอียด ↗︎</span>
+              </span>
             </button>
           </article>
         })}</div>
@@ -184,27 +192,45 @@ export default function Announcements({ showList = true, showPopup = true }: { s
       </section>
     </div>}
 
-    {preview !== null && <div className="announcement-lightbox" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closePreview(); }}>
-      <figure className={previewAnnouncement?.details ? 'announcement-detail-dialog' : undefined} role="dialog" aria-modal="true" aria-label={`รายละเอียดประกาศ ${previewAnnouncement?.title}`}>
+    {preview !== null && previewAnnouncement && <div className="announcement-lightbox" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closePreview(); }}>
+      <div className="announcement-detail-shell">
         <button type="button" className="announcement-close" aria-label="ปิดรายละเอียดประกาศ" onClick={closePreview}>×</button>
-        <div className="announcement-detail-image"><button type="button" className="announcement-expand-image" onClick={() => setExpandedImage(true)} aria-label={`ขยายรูป ${previewAnnouncement?.title}`} title="คลิกเพื่อขยายรูป"><img src={previewAnnouncement?.gallery?.[preview.image] ?? previewAnnouncement?.fullImage} alt={`${previewAnnouncement?.title}${preview.image ? ' — แผนการเดินทาง' : ''}`} /><span>ขยายรูป ↗︎</span></button>
-          {previewAnnouncement?.gallery && <div className="announcement-gallery-controls" aria-label="ภาพประกาศและแผนการเดินทาง">
-            {previewAnnouncement.gallery.map((_, image) => <button type="button" className={preview.image === image ? 'active' : ''} key={image} onClick={() => setPreview({ index: preview.index, image })}>{image === 0 ? 'ภาพโปรโมชัน' : 'แผนการเดินทาง'}</button>)}
-          </div>}
-        </div>
-        <figcaption><h3>{previewAnnouncement?.title}</h3>{previewAnnouncement?.details && <div className="announcement-details">{previewAnnouncement.details.map(detail => <p className={detail.startsWith('•') ? 'announcement-detail-bullet' : detail.startsWith('#') ? 'announcement-detail-tags' : detail.startsWith('ราคาพิเศษ') ? 'announcement-detail-price' : undefined} key={detail}>{detail}</p>)}</div>}</figcaption>
-      </figure>
+        <figure className="announcement-detail-dialog" role="dialog" aria-modal="true" aria-label={`รายละเอียดประกาศ ${previewAnnouncement.title}`}>
+          <div className="announcement-detail-image">
+            <button type="button" className="announcement-expand-image" onClick={() => setExpandedImage(true)} aria-label={`ขยายรูป ${previewAnnouncement.title}`} title="คลิกเพื่อขยายรูป">
+              <img src={previewAnnouncement.gallery?.[preview.image] ?? previewAnnouncement.fullImage} alt={`${previewAnnouncement.title}${preview.image ? ' — แผนการเดินทาง' : ''}`} />
+              <span>ขยายรูป ↗︎</span>
+            </button>
+            {previewAnnouncement.gallery?.length > 1 && <div className="announcement-gallery-controls" role="tablist" aria-label="ภาพประกาศและแผนการเดินทาง">
+              {previewAnnouncement.gallery.map((_, image) => <button type="button" role="tab" aria-selected={preview.image === image} className={preview.image === image ? 'active' : ''} key={image} onClick={() => setPreview({ index: preview.index, image })}>{image === 0 ? 'ภาพโปรโมชัน' : 'แผนการเดินทาง'}</button>)}
+            </div>}
+          </div>
+          <figcaption>
+            {previewAnnouncement.label && <p className="announcement-detail-label">{previewAnnouncement.label}</p>}
+            <h3>{previewAnnouncement.title}</h3>
+            {previewAnnouncement.details?.length
+              ? <div className="announcement-details">{previewAnnouncement.details.map((detail, i) => <p className={detail.startsWith('•') ? 'announcement-detail-bullet' : detail.startsWith('#') ? 'announcement-detail-tags' : detail.startsWith('ราคาพิเศษ') ? 'announcement-detail-price' : i === 1 ? 'announcement-detail-heading' : undefined} key={`${i}-${detail}`}>{detail.startsWith('•') ? detail.replace(/^•\s*/, '') : detail}</p>)}</div>
+              : previewAnnouncement.description && <div className="announcement-details"><p>{previewAnnouncement.description}</p></div>}
+          </figcaption>
+        </figure>
+      </div>
     </div>}
 
-    {expandedImage && preview !== null && previewAnnouncement && <div className="announcement-expanded-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setExpandedImage(false); }}>
-      <div className="announcement-expanded-dialog" role="dialog" aria-modal="true" aria-label={`รูปประกาศขนาดใหญ่ ${previewAnnouncement.title}`}>
-        <button type="button" className="announcement-expanded-close" onClick={() => setExpandedImage(false)} aria-label="ปิดรูปขนาดใหญ่">×</button>
-        <img src={previewAnnouncement.gallery?.[preview.image] ?? previewAnnouncement.fullImage} alt={`${previewAnnouncement.title}${preview.image ? ' — แผนการเดินทาง' : ''}`} />
-        {previewAnnouncement.gallery.length > 1 && <div className="announcement-expanded-controls">
-          <button type="button" onClick={() => setPreview({ index: preview.index, image: (preview.image - 1 + previewAnnouncement.gallery.length) % previewAnnouncement.gallery.length })} aria-label="รูปก่อนหน้า">←</button>
-          <span>{preview.image + 1} / {previewAnnouncement.gallery.length}</span>
-          <button type="button" onClick={() => setPreview({ index: preview.index, image: (preview.image + 1) % previewAnnouncement.gallery.length })} aria-label="รูปถัดไป">→</button>
-        </div>}
+    {expandedImage && preview !== null && previewAnnouncement && <div className={`announcement-expanded-backdrop${zoomed ? ' is-zoomed' : ''}`} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeExpanded(); }}>
+      <button type="button" className="announcement-expanded-close" onClick={closeExpanded} aria-label="ปิดรูปขนาดใหญ่">×</button>
+      <div className="announcement-expanded-dialog" role="dialog" aria-modal="true" aria-label={`รูปประกาศขนาดใหญ่ ${previewAnnouncement.title}`} onMouseDown={event => { if (!zoomed && event.target === event.currentTarget) closeExpanded(); }}>
+        <img
+          src={previewAnnouncement.gallery?.[preview.image] ?? previewAnnouncement.fullImage}
+          alt={`${previewAnnouncement.title}${preview.image ? ' — แผนการเดินทาง' : ''}`}
+          onClick={() => setZoomed(value => !value)}
+          title={zoomed ? 'คลิกเพื่อย่อให้พอดีจอ' : 'คลิกเพื่อซูมดูรายละเอียด'}
+        />
+      </div>
+      <div className="announcement-expanded-controls">
+        {previewAnnouncement.gallery.length > 1 && <button type="button" onClick={() => { setZoomed(false); setPreview({ index: preview.index, image: (preview.image - 1 + previewAnnouncement.gallery.length) % previewAnnouncement.gallery.length }); }} aria-label="รูปก่อนหน้า">←</button>}
+        <button type="button" className="announcement-zoom-toggle" onClick={() => setZoomed(value => !value)}>{zoomed ? 'พอดีจอ' : 'ซูม +'}</button>
+        {previewAnnouncement.gallery.length > 1 && <span>{preview.image + 1} / {previewAnnouncement.gallery.length}</span>}
+        {previewAnnouncement.gallery.length > 1 && <button type="button" onClick={() => { setZoomed(false); setPreview({ index: preview.index, image: (preview.image + 1) % previewAnnouncement.gallery.length }); }} aria-label="รูปถัดไป">→</button>}
       </div>
     </div>}
   </>;

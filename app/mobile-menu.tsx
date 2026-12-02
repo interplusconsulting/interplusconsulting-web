@@ -38,7 +38,6 @@ export default function MobileMenu({ hidden = [] }: { hidden?: string[] }) {
     </button>
     <nav id="mobile-navigation" aria-label="เมนูมือถือ">
       {links.filter(([href]) => isLinkVisible(href, hidden)).map(([href, label]) => <SectionLink key={href} href={href} onNavigate={() => setOpen(false)}><span>{label}</span><ArrowIcon /></SectionLink>)}
-      <SectionLink className="mobile-consult" href="#contact" onNavigate={() => setOpen(false)}><span>ปรึกษาฟรี</span><ArrowIcon /></SectionLink>
     </nav>
   </div>;
 }

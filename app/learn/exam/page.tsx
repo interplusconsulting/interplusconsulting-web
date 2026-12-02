@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../lib/auth';
+import { trackItemEngagement } from '../../../lib/item-engagement';
 import { useStudentAccess } from '../../../lib/student-access';
 import { errorText, formatBaht, formatDate, supabase } from '../../../lib/supabase';
 import type { CatalogExam, Order } from '../../../lib/types';
@@ -29,6 +30,11 @@ function ExamDetail() {
   }, [profile, id]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
+
+  const viewedExamId = rawExam?.id === id ? id : '';
+  useEffect(() => {
+    if (viewedExamId && profile?.role === 'student') void trackItemEngagement(viewedExamId, 'exam_view');
+  }, [viewedExamId, profile?.role]);
 
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState('');
@@ -67,7 +73,8 @@ function ExamDetail() {
         {forSale && <strong className="ip-price big"><PriceTag price={exam.price} compareAt={exam.compare_at_price} /></strong>}
         {exam.has_access ? <>
           <p className="ip-success">คุณมีสิทธิ์ทำข้อสอบชุดนี้แล้ว</p>
-          <a className="ip-btn wide" href={exam.url} target="_blank" rel="noreferrer">เริ่มทำข้อสอบ ↗︎</a>
+          <a className="ip-btn wide" href={exam.url} target="_blank" rel="noreferrer"
+            onClick={() => void trackItemEngagement(exam.id, 'exam_start')}>เริ่มทำข้อสอบ ↗︎</a>
         </> : pending ? <>
           <p className="ip-notice">ได้รับสลิปของคุณแล้ว กำลังรอแอดมินตรวจสอบ เมื่ออนุมัติแล้วจะเริ่มทำข้อสอบได้ที่หน้า “คลังข้อสอบ”</p>
           <small className="ip-muted">ส่งเมื่อ {formatDate(pending.created_at)}</small>

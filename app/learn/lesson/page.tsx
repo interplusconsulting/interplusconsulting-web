@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '../../../lib/auth';
+import { trackItemEngagement } from '../../../lib/item-engagement';
 import { useStudentAccess } from '../../../lib/student-access';
 import { errorText, supabase } from '../../../lib/supabase';
 import type { Course, Lesson } from '../../../lib/types';
@@ -43,6 +44,11 @@ function LessonViewer() {
   }, [profile, courseId]);
 
   useEffect(() => { window.scrollTo(0, 0); }, [lessonId]);
+
+  const startedCourse = enrolled && course?.id === courseId && Boolean(lessons?.length) && !error;
+  useEffect(() => {
+    if (startedCourse && profile?.role === 'student') void trackItemEngagement(courseId, 'course_start');
+  }, [startedCourse, courseId, profile?.role]);
 
   if (error) return <p className="ip-error">{error}</p>;
   if (!lessons || !access.ready) return <Loading />;
