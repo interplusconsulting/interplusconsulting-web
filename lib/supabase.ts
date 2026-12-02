@@ -18,6 +18,11 @@ export function errorText(error: unknown): string {
   const message = error && typeof error === 'object' && 'message' in error ? String((error as { message: unknown }).message) : String(error);
   // Every message shown to people is Thai; the technical original goes to the browser console for debugging.
   const rules: [RegExp, string][] = [
+    [/Account locked/i, 'บัญชีนี้ถูกล็อก กด “ลืมรหัสผ่าน?” เพื่อตั้งรหัสใหม่ หรือติดต่อแอดมินให้ปลดล็อก'],
+    [/Login check required/i, 'เข้าสู่ระบบไม่สำเร็จ กรุณารีเฟรชหน้าแล้วลองใหม่'],
+    [/Account is not locked/i, 'บัญชีนี้ไม่ได้ถูกล็อก'],
+    [/Use the profile page/i, 'เปลี่ยนรหัสผ่านของตัวเองได้ที่หน้าข้อมูลส่วนตัว'],
+    [/User not found/i, 'ไม่พบผู้ใช้นี้'],
     [/Invalid login credentials/i, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'],
     [/Email not confirmed/i, 'กรุณายืนยันอีเมลจากลิงก์ที่ส่งไปก่อนเข้าสู่ระบบ'],
     [/User already registered/i, 'อีเมลนี้สมัครสมาชิกแล้ว'],
@@ -27,6 +32,11 @@ export function errorText(error: unknown): string {
     [/orders_one_open_per_course/i, 'คุณมีคำสั่งซื้อคอร์สนี้ที่รอตรวจสอบหรืออนุมัติแล้ว'],
     [/orders_one_open_per_exam/i, 'คุณมีคำสั่งซื้อข้อสอบชุดนี้ที่รอตรวจสอบหรืออนุมัติแล้ว'],
     [/orders_unique_slip_ref/i, 'สลิปใบนี้เคยถูกใช้สั่งซื้อไปแล้ว กรุณาแนบสลิปของการโอนครั้งนี้'],
+    [/orders_unique_slip_path/i, 'ไฟล์สลิปนี้เคยถูกใช้แล้ว กรุณาแนบสลิปใหม่อีกครั้ง'],
+    [/Slip reference is not valid/i, 'อ่านเลขอ้างอิงจากสลิปไม่ได้ กรุณาแนบสลิปจากแอปธนาคารแบบเต็มใบ'],
+    [/current password|same_password/i, 'รหัสผ่านปัจจุบันไม่ถูกต้อง'],
+    [/Too many attempts/i, 'ส่งคำตอบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่'],
+    [/Slip file is not valid/i, 'ไม่พบไฟล์สลิปที่อัปโหลด กรุณาแนบสลิปใหม่อีกครั้ง'],
     [/Item is not available|Course is not available/i, 'รายการนี้ยังไม่เปิดขาย กรุณาติดต่อแอดมิน'],
     [/Not signed in/i, 'กรุณาเข้าสู่ระบบก่อน หรือบัญชีถูกระงับการใช้งาน'],
     [/Only admins can change/i, 'เฉพาะแอดมินเท่านั้นที่แก้ไขข้อมูลนี้ได้'],

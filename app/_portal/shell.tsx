@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { dashboardSections } from './dashboard-sections';
+import { ForcePasswordChange } from './password-form';
 import { useAuth } from '../../lib/auth';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { setLearnViewMode, useLearnViewMode } from '../../lib/student-access';
@@ -114,7 +115,7 @@ export function Loading({ text = 'กำลังโหลด…' }: { text?: st
 }
 
 export default function PortalShell({ area, children }: { area: Role; children: ReactNode }) {
-  const { ready, session, profile, signOut } = useAuth();
+  const { ready, session, profile, refreshProfile, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -177,6 +178,10 @@ export default function PortalShell({ area, children }: { area: Role; children: 
       <p>{profile?.is_active ? 'หน้านี้สำหรับผู้ดูแลระบบเท่านั้น' : 'กรุณาติดต่อ Inter Plus Consulting เพื่อสอบถามรายละเอียด'}</p>
       <div className="ip-row">{profile?.is_active && <Link className="ip-btn" href="/learn">ไปหน้าคอร์สของฉัน</Link>}<button type="button" className="ip-btn ghost" onClick={() => void signOut()}>ออกจากระบบ</button></div>
     </div></div>;
+  }
+
+  if (profile?.must_change_password) {
+    return <ForcePasswordChange email={profile.email} onChanged={refreshProfile} onSignOut={() => void signOut()} />;
   }
 
   const isActive = (href: string) => href === pathname || (href !== '/learn' && href !== '/admin' && pathname.startsWith(`${href}/`));

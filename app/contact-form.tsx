@@ -58,7 +58,13 @@ export default function ContactForm() {
       message: message.trim().slice(0, 2000),
       source: window.location.pathname,
     });
-    if (insertError) { setStatus('error'); setError('ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่ หรือติดต่อทางโทรศัพท์/LINE'); return; }
+    if (insertError) {
+      setStatus('error');
+      setError(/too many requests/i.test(insertError.message)
+        ? 'มีการส่งข้อมูลบ่อยเกินไป กรุณารอสักครู่ หรือติดต่อทางโทรศัพท์/LINE'
+        : 'ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่ หรือติดต่อทางโทรศัพท์/LINE');
+      return;
+    }
     setStatus('sent');
     form.reset(); setService(''); setMessage('');
   };

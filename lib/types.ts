@@ -7,6 +7,9 @@ export type Profile = {
   phone: string;
   role: Role;
   is_active: boolean;
+  /** Set after 5 wrong passwords; cleared by a password reset or an admin. */
+  locked_at: string | null;
+  must_change_password: boolean;
   created_at: string;
 };
 

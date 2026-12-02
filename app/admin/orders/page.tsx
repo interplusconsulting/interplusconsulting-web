@@ -1,7 +1,7 @@
 'use client';
 
 import PaginatedList from '../../_portal/paginated-list';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, formatBaht, formatDate, supabase } from '../../../lib/supabase';
 import { orderStatusText, type Order, type OrderStatus } from '../../../lib/types';
 import { Loading } from '../../_portal/shell';
@@ -23,6 +23,7 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Row[] | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [slipUrl, setSlipUrl] = useState('');
+  const openRequest = useRef(0);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,9 +61,12 @@ export default function AdminOrdersPage() {
   }, [load]);
 
   const open = async (order: Row) => {
+    const request = ++openRequest.current;
     setSelected(order); setNote(order.note); setSlipUrl(''); setError('');
-    const { data } = await supabase().storage.from('slips').createSignedUrl(order.slip_path, 60 * 10);
-    setSlipUrl(data?.signedUrl ?? '');
+    const { data, error: slipError } = await supabase().storage.from('slips').createSignedUrl(order.slip_path, 60 * 10);
+    if (request !== openRequest.current) return; // another order was opened meanwhile: never show this slip there
+    if (slipError) { setError(`เปิดสลิปไม่ได้: ${errorText(slipError)}`); return; }
+    setSlipUrl(data.signedUrl);
   };
 
   const review = async (approve: boolean) => {
@@ -177,7 +181,7 @@ export default function AdminOrdersPage() {
                 <li>เวลาโอนตรงกับในสลิป และชื่อผู้โอนตรงกัน</li>
                 {selected.slip_ref && <li>เลขอ้างอิงรายการในแอปธนาคารตรงกับ <code>{selected.slip_ref}</code></li>}
               </ul>
-              <small>ระบบตรวจแล้วว่ารูปมี QR ของสลิปธนาคาร และสลิปใบนี้ไม่เคยถูกใช้ซ้ำ แต่ยืนยันไม่ได้ว่าเงินเข้าจริง</small>
+              <small>เลขอ้างอิงนี้อ่านจากเครื่องของผู้ซื้อ ระบบกันเลขซ้ำให้ แต่ยืนยันไม่ได้ว่าสลิปเป็นของจริงหรือเงินเข้าแล้ว ต้องเช็กในแอปธนาคารทุกครั้ง</small>
             </div>}
             {selected.status === 'pending' ? <div className="ip-form">
               <label>หมายเหตุถึงผู้เรียน (ใส่เมื่อไม่อนุมัติ)<textarea rows={3} value={note} onChange={event => setNote(event.target.value)} maxLength={500} /></label>

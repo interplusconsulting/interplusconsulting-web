@@ -9,7 +9,7 @@ import { errorText, formatDate, supabase } from '../../../lib/supabase';
 import type { Course, Profile, Role } from '../../../lib/types';
 import { Loading } from '../../_portal/shell';
 import { ValidatedField, useValidatedForm } from '../../_portal/validated-form';
-import { formatPhone, sanitizePhone, validateEmail, validateFullName, validatePhone } from '../../../lib/validation';
+import { formatPhone, sanitizePhone, validateEmail, validateFullName, validatePassword, validatePhone } from '../../../lib/validation';
 
 type Enrollment = { course_id: string; created_at: string };
 
@@ -108,6 +108,60 @@ function UserInfoForm({ user, onSaved }: { user: Profile; onSaved: (next: Profil
   </form>;
 }
 
+/** Readable random password: no look-alike characters, always has letters and digits. */
+function temporaryPassword(): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const all = letters + digits;
+  const pick = (set: string) => { const limit = 256 - (256 % set.length); const byte = new Uint8Array(1); do crypto.getRandomValues(byte); while (byte[0] >= limit); return set[byte[0] % set.length]; };
+  let value = '';
+  do value = Array.from({ length: 14 }, () => pick(all)).join(''); while (!/[A-Za-z]/.test(value) || !/\d/.test(value));
+  return value;
+}
+
+/** Unlock the account or set a temporary password. Both make the user choose a new password at the next sign-in. */
+function AccountAccess({ user, onSaved }: { user: Profile; onSaved: (next: Profile) => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const problem = password ? validatePassword(password) : '';
+
+  const unlock = async () => {
+    if (!window.confirm(`ปลดล็อกบัญชี ${user.email} ใช่ไหม? ผู้ใช้ต้องตั้งรหัสผ่านใหม่หลังเข้าสู่ระบบ`)) return;
+    setBusy(true); setMessage(null);
+    const { error } = await supabase().rpc('admin_unlock_user', { p_user: user.id });
+    setBusy(false);
+    if (error) { setMessage({ ok: false, text: errorText(error) }); return; }
+    setMessage({ ok: true, text: 'ปลดล็อกแล้ว ผู้ใช้ต้องตั้งรหัสผ่านใหม่หลังเข้าสู่ระบบ' });
+    onSaved({ ...user, locked_at: null, must_change_password: true });
+  };
+
+  const setTemporary = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!password || problem) { setMessage({ ok: false, text: problem || 'กรุณากรอกรหัสผ่านชั่วคราว' }); return; }
+    if (!window.confirm(`ตั้งรหัสผ่านใหม่ให้ ${user.email} ใช่ไหม? ผู้ใช้จะถูกออกจากระบบทุกอุปกรณ์`)) return;
+    setBusy(true); setMessage(null);
+    const { error } = await supabase().rpc('admin_set_password', { p_user: user.id, p_password: password });
+    setBusy(false);
+    if (error) { setMessage({ ok: false, text: errorText(error) }); return; }
+    setMessage({ ok: true, text: 'ตั้งรหัสผ่านชั่วคราวแล้ว ส่งรหัสให้ผู้ใช้ทางช่องทางที่ปลอดภัย ผู้ใช้ต้องตั้งรหัสใหม่ทันทีที่เข้าสู่ระบบ' });
+    onSaved({ ...user, locked_at: null, must_change_password: true });
+  };
+
+  return <form className="ip-form" onSubmit={setTemporary} noValidate>
+    {user.locked_at && <div className="ip-notice"><p>บัญชีถูกล็อกเมื่อ {formatDate(user.locked_at)} เพราะใส่รหัสผ่านผิดครบ 5 ครั้ง</p>
+      <button type="button" className="ip-btn small" disabled={busy} onClick={() => void unlock()}>ปลดล็อกบัญชี</button></div>}
+    {!user.locked_at && user.must_change_password && <p className="ip-notice ip-small">รอผู้ใช้ตั้งรหัสผ่านใหม่เมื่อเข้าสู่ระบบครั้งถัดไป</p>}
+    <label>ตั้งรหัสผ่านชั่วคราว<input type="text" value={password} autoComplete="off" spellCheck={false} maxLength={72} onChange={event => setPassword(event.target.value)} /></label>
+    {problem && <p className="ip-error ip-small">{problem}</p>}
+    {message && <p className={message.ok ? 'ip-success' : 'ip-error'} role="status">{message.text}</p>}
+    <div className="ip-row">
+      <button className="ip-btn small" type="submit" disabled={busy || !password}>{busy ? 'กำลังบันทึก…' : 'ตั้งรหัสผ่าน'}</button>
+      <button className="ip-btn small ghost" type="button" disabled={busy} onClick={() => { setMessage(null); setPassword(temporaryPassword()); }}>สุ่มรหัสผ่าน</button>
+    </div>
+  </form>;
+}
+
 export default function AdminUsersPage() {
   const { profile: me } = useAuth();
   const [users, setUsers] = useState<Profile[] | null>(null);
@@ -200,7 +254,7 @@ export default function AdminUsersPage() {
         <td data-label="ชื่อ"><b>{user.full_name || '-'}</b></td>
         <td data-label="ติดต่อ">{user.email}<br /><small className="ip-muted">{user.phone}</small></td>
         <td data-label="สิทธิ์"><span className={`ip-status ${user.role === 'admin' ? 'admin' : 'draft'}`}>{user.role === 'admin' ? 'แอดมิน' : 'ผู้เรียน'}</span></td>
-        <td data-label="สถานะ"><span className={`ip-status ${user.is_active ? 'approved' : 'rejected'}`}>{user.is_active ? 'ใช้งาน' : 'ระงับ'}</span></td>
+        <td data-label="สถานะ"><span className={`ip-status ${user.is_active && !user.locked_at ? 'approved' : 'rejected'}`}>{!user.is_active ? 'ระงับ' : user.locked_at ? 'ล็อก' : 'ใช้งาน'}</span></td>
         <td data-label="สมัครเมื่อ">{formatDate(user.created_at)}</td>
         <td><div className="admin-row-actions"><IconButton icon="edit" label="แก้ไขผู้ใช้ (บทบาท สถานะ สิทธิ์คอร์ส)" onClick={() => void open(user)} /></div></td>
       </tr>)}</tbody>
@@ -214,6 +268,9 @@ export default function AdminUsersPage() {
 
         <h3>ข้อมูลผู้ใช้</h3>
         <UserInfoForm key={selected.id} user={selected} onSaved={next => { setSelected(next); setUsers(current => current?.map(user => (user.id === next.id ? next : user)) ?? null); }} />
+
+        {!isMe && <><h3>รหัสผ่านและการล็อกบัญชี</h3>
+          <AccountAccess key={`access-${selected.id}`} user={selected} onSaved={next => { setSelected(next); setUsers(current => current?.map(user => (user.id === next.id ? next : user)) ?? null); }} /></>}
 
         <h3>สิทธิ์และสถานะ</h3>
         {isMe ? <p className="ip-muted">นี่คือบัญชีของคุณ เปลี่ยนสิทธิ์หรือระงับบัญชีตัวเองไม่ได้</p> : <div className="ip-row">

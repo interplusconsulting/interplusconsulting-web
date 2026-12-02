@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '../../lib/auth';
 import { errorText, isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { passwordSignIn } from '../../lib/login';
 import { NotConfigured } from './shell';
 import { ValidatedField, useValidatedForm } from './validated-form';
 import { formatPhone, passwordChecks, sanitizePhone, validateConfirm, validateEmail, validateFullName, validatePassword, validatePhone } from '../../lib/validation';
@@ -34,8 +35,17 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
   </div>;
 }
 
+/** Where to go after signing in: only a path on this site. Parsed like the browser does, so "/\evil.com" and similar tricks are rejected. */
 function safeNext(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '';
+  if (!value || !value.startsWith('/')) return '';
+  try {
+    const base = 'https://site.invalid';
+    const url = new URL(value, base);
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    return url.origin === base && !path.startsWith('//') ? path : '';
+  } catch {
+    return '';
+  }
 }
 
 const loginValidators = {
@@ -70,9 +80,9 @@ export function LoginForm() {
     const invalid = form.validateAll();
     if (invalid) { focusField(invalid); return; }
     setBusy(true); setError('');
-    const { error: signInError } = await supabase().auth.signInWithPassword({ email: form.values.email.trim().toLowerCase(), password: form.values.password });
+    const problem = await passwordSignIn(form.values.email, form.values.password);
     setBusy(false);
-    if (signInError) setError(errorText(signInError));
+    if (problem) setError(problem);
   };
 
   return <AuthLayout title="เข้าสู่ระบบ" subtitle="ใช้อีเมลและรหัสผ่านของบัญชีคุณ">
@@ -178,6 +188,17 @@ export function ForgotPasswordForm() {
   </AuthLayout>;
 }
 
+/** True when the session came from typing the password, not from a reset or invite link in an email. */
+function signedInWithPassword(token: string | undefined): boolean {
+  try {
+    const part = (token ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { amr } = JSON.parse(atob(part)) as { amr?: { method?: string }[] };
+    return Boolean(amr?.some(item => item.method === 'password'));
+  } catch {
+    return false;
+  }
+}
+
 export function ResetPasswordForm() {
   const { ready, session } = useAuth();
   const router = useRouter();
@@ -197,7 +218,7 @@ export function ResetPasswordForm() {
   };
 
   return <AuthLayout title="ตั้งรหัสผ่านใหม่" subtitle="กรอกรหัสผ่านใหม่ที่ต้องการ">
-    {ready && !session ? <p className="ip-error">ลิงก์หมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่ที่หน้า <Link href="/forgot-password">ลืมรหัสผ่าน</Link></p> : <form className="ip-form" onSubmit={submit} noValidate>
+    {ready && session && signedInWithPassword(session.access_token) ? <p className="ip-notice">คุณเข้าสู่ระบบอยู่แล้ว เปลี่ยนรหัสผ่านได้ที่หน้า <Link href="/learn/profile">ข้อมูลส่วนตัว</Link> (ต้องใช้รหัสผ่านปัจจุบัน) หรือออกจากระบบแล้วเปิดลิงก์จากอีเมลอีกครั้ง</p> : ready && !session ? <p className="ip-error">ลิงก์หมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่ที่หน้า <Link href="/forgot-password">ลืมรหัสผ่าน</Link></p> : <form className="ip-form" onSubmit={submit} noValidate>
       <ValidatedField label="รหัสผ่านใหม่" {...form.fieldProps('password')} type="password" autoComplete="new-password" maxLength={72} hint={<PasswordChecklist value={form.values.password} />} />
       <ValidatedField label="ยืนยันรหัสผ่านใหม่" {...form.fieldProps('confirm')} type="password" autoComplete="new-password" maxLength={72} />
       {error && <p className="ip-error" role="alert">{error}</p>}
